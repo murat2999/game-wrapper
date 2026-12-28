@@ -28,10 +28,10 @@ index 0000000..2b7728d
 \ No newline at end of file
 diff --git a/app/src/main/java/com/winlator/GameFragment.java b/app/src/main/java/com/winlator/GameFragment.java
 new file mode 100644
-index 0000000..770ccea
+index 0000000..0c9bd79
 --- /dev/null
 +++ b/app/src/main/java/com/winlator/GameFragment.java
-@@ -0,0 +1,318 @@
+@@ -0,0 +1,321 @@
 +package com.winlator;
 +
 +import android.app.Activity;
@@ -332,6 +332,9 @@ index 0000000..770ccea
 +        container.setHUDMode((byte)FrameRating.Mode.FULL.ordinal());
 +        container.setDXWrapper(DXWrappers.WINED3D);
 +        container.setDXWrapperConfig("ddrawWrapper=" + (d7vk ? DXWrappers.D7VK : DXWrappers.WINED3D));
++        // Force the D7VK ddraw.dll to load, and show its overlay so the active renderer is visible.
++        container.setEnvVars(Container.DEFAULT_ENV_VARS
++                + (d7vk ? " WINEDLLOVERRIDES=ddraw=n,b DXVK_HUD=api,devinfo,fps" : ""));
 +        container.setDrives("D:" + AppUtils.DIRECTORY_DOWNLOADS + "G:" + gameDir().getPath());
 +        container.saveData();
 +
