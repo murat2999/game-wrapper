@@ -9,7 +9,8 @@ Releases -> Latest build -> OffroadWrapper.apk
 ## Use
 1. Install. It uses the package name `com.winlator`, so uninstall Winlator first if you have it.
 2. Wait for the system files to unpack.
-3. Import game folder, then Play. If the game does not start, try the other Graphics setting,
+3. Import game folder. If the game asks for its CD, import your own disc too (it appears as drive X:).
+   Then Play. If the game does not start, try the other Graphics setting,
    or run your Setup.exe from the Play list and then start the installed game.
 
 ## Source and licence

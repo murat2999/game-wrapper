@@ -28,10 +28,10 @@ index 0000000..2b7728d
 \ No newline at end of file
 diff --git a/app/src/main/java/com/winlator/GameFragment.java b/app/src/main/java/com/winlator/GameFragment.java
 new file mode 100644
-index 0000000..f309ec9
+index 0000000..9d49d11
 --- /dev/null
 +++ b/app/src/main/java/com/winlator/GameFragment.java
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,307 @@
 +package com.winlator;
 +
 +import android.app.Activity;
@@ -48,6 +48,7 @@ index 0000000..f309ec9
 +import android.view.View;
 +import android.view.ViewGroup;
 +import android.widget.Button;
++import android.widget.EditText;
 +import android.widget.LinearLayout;
 +import android.widget.ScrollView;
 +import android.widget.TextView;
@@ -79,7 +80,7 @@ index 0000000..f309ec9
 +
 +/** Start screen: import the user's own game files, then run them. No game files are bundled. */
 +public class GameFragment extends Fragment {
-+    private static final int PICK_FOLDER = 100;
++    private static final int PICK_FOLDER = 100, PICK_CD = 101;
 +    private static final String CONTAINER_NAME = "Game";
 +    private static final String CONTROLS_PROFILE_ID = "9";
 +    private static volatile boolean importing;
@@ -97,6 +98,10 @@ index 0000000..f309ec9
 +        addButton(root, "Import game folder", v -> {
 +            if (!importing) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER);
 +        });
++        addButton(root, "Import game CD (your own disc)", v -> {
++            if (!importing) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_CD);
++        });
++        addButton(root, "CD name", v -> editCdName());
 +        addButton(root, "Play", v -> chooseProgram());
 +        graphicsButton = addButton(root, "", v -> {
 +            SharedPreferences preferences = preferences();
@@ -137,18 +142,40 @@ index 0000000..f309ec9
 +        return new File(requireContext().getFilesDir(), "game");
 +    }
 +
++    private File cdDir() {
++        return new File(requireContext().getFilesDir(), "cd");
++    }
++
++    /** Some games check the disc's name, which a folder copy does not keep. */
++    private void editCdName() {
++        if (!cdDir().isDirectory()) {
++            status.setText("Import your game CD first.");
++            return;
++        }
++        final File label = new File(cdDir(), ".windows-label");
++        final EditText input = new EditText(requireContext());
++        input.setSingleLine(true);
++        if (label.isFile()) input.setText(FileUtils.readString(label).trim());
++        new AlertDialog.Builder(requireContext())
++            .setTitle("Disc name, as your PC shows it")
++            .setView(input)
++            .setPositiveButton("Save", (dialog, which) -> FileUtils.writeString(label, input.getText().toString().trim() + "\n"))
++            .setNegativeButton("Cancel", null)
++            .show();
++    }
++
 +    @Override
 +    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
-+        if (requestCode != PICK_FOLDER || resultCode != Activity.RESULT_OK || data == null || importing) return;
++        if ((requestCode != PICK_FOLDER && requestCode != PICK_CD) || resultCode != Activity.RESULT_OK || data == null || importing) return;
 +        final Uri tree = data.getData();
 +        final Context context = requireContext().getApplicationContext();
-+        final File game = gameDir();
++        final File game = requestCode == PICK_CD ? cdDir() : gameDir();
 +        importing = true;
 +        status.setText("Copying files...");
 +        new Thread(() -> {
 +            String message;
 +            try {
-+                File staging = new File(context.getFilesDir(), "game.new");
++                File staging = new File(context.getFilesDir(), game.getName() + ".new");
 +                FileUtils.delete(staging);
 +                if (!staging.mkdirs()) throw new IOException("cannot create folder");
 +                int count = copyTree(context, tree, DocumentsContract.getTreeDocumentId(tree), staging, 0);
@@ -201,6 +228,16 @@ index 0000000..f309ec9
 +        return null;
 +    }
 +
++    /** Winlator registers X: as a CD-ROM drive backed by drive_x, so point that at the imported disc. */
++    private void mountCd(Container container) {
++        File driveX = new File(container.getRootDir(), ".wine/drive_x");
++        if (!FileUtils.isSymlink(driveX)) {
++            FileUtils.delete(driveX);
++            driveX.getParentFile().mkdirs();
++            FileUtils.symlink(cdDir().getPath(), driveX.getPath());
++        }
++    }
++
 +    /** Lists programs in the imported folder and any that an installer put on drive C. */
 +    private void chooseProgram() {
 +        if (importing) return;
@@ -225,6 +262,7 @@ index 0000000..f309ec9
 +                addPrograms(dir, dir, "C:\\" + name, programs, labels, dosPaths);
 +            }
 +        }
++        if (cdDir().isDirectory()) addPrograms(cdDir(), cdDir(), "X:", programs, labels, dosPaths);
 +        if (labels.isEmpty()) {
 +            status.setText("No .exe file found in the imported folder.");
 +            return;
@@ -285,6 +323,8 @@ index 0000000..f309ec9
 +        container.setDXWrapperConfig("ddrawWrapper=" + (d7vk ? DXWrappers.D7VK : DXWrappers.WINED3D));
 +        container.setDrives("D:" + AppUtils.DIRECTORY_DOWNLOADS + "G:" + gameDir().getPath());
 +        container.saveData();
++
++        if (cdDir().isDirectory()) mountCd(container);
 +
 +        // A Winlator shortcut carries both the program and the touch layout.
 +        File desktop = new File(container.getUserDir(), "Desktop");
