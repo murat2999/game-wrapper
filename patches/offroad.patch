@@ -28,10 +28,10 @@ index 0000000..2b7728d
 \ No newline at end of file
 diff --git a/app/src/main/java/com/winlator/GameFragment.java b/app/src/main/java/com/winlator/GameFragment.java
 new file mode 100644
-index 0000000..0c9bd79
+index 0000000..2229dba
 --- /dev/null
 +++ b/app/src/main/java/com/winlator/GameFragment.java
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,332 @@
 +package com.winlator;
 +
 +import android.app.Activity;
@@ -105,9 +105,13 @@ index 0000000..0c9bd79
 +        addButton(root, "CD name", v -> editCdName());
 +        addButton(root, "Play", v -> chooseProgram());
 +        graphicsButton = addButton(root, "", v -> {
-+            SharedPreferences preferences = preferences();
-+            preferences.edit().putBoolean("game_d7vk", !preferences.getBoolean("game_d7vk", true)).apply();
++            String mode = graphics();
++            String next = mode.equals(DXWrappers.D7VK) ? DXWrappers.WINED3D
++                    : mode.equals(DXWrappers.WINED3D) ? DXWrappers.CNC_DDRAW : DXWrappers.D7VK;
++            preferences().edit().putString("game_graphics", next).apply();
 +            showGraphics();
++        });
++        showGraphics();
 +        });
 +        showGraphics();
 +        resolutionButton = addButton(root, "", v -> {
@@ -140,8 +144,14 @@ index 0000000..0c9bd79
 +        return PreferenceManager.getDefaultSharedPreferences(requireContext());
 +    }
 +
++    private String graphics() {
++        return preferences().getString("game_graphics", DXWrappers.D7VK);
++    }
++
 +    private void showGraphics() {
-+        graphicsButton.setText("Graphics: " + (preferences().getBoolean("game_d7vk", true) ? "D7VK (Vulkan)" : "WineD3D"));
++        String mode = graphics();
++        graphicsButton.setText("Graphics: " + (mode.equals(DXWrappers.D7VK) ? "D7VK (Vulkan)"
++                : mode.equals(DXWrappers.CNC_DDRAW) ? "cnc-ddraw (2D games)" : "WineD3D"));
 +    }
 +
 +    private String resolution() {
@@ -326,15 +336,16 @@ index 0000000..0c9bd79
 +    }
 +
 +    private void launch(Container container, String dosPath) {
-+        boolean d7vk = preferences().getBoolean("game_d7vk", true);
++        boolean d7vk = graphics().equals(DXWrappers.D7VK);
 +        container.setName(CONTAINER_NAME);
 +        container.setScreenSize(resolution());
 +        container.setHUDMode((byte)FrameRating.Mode.FULL.ordinal());
 +        container.setDXWrapper(DXWrappers.WINED3D);
-+        container.setDXWrapperConfig("ddrawWrapper=" + (d7vk ? DXWrappers.D7VK : DXWrappers.WINED3D));
++        container.setDXWrapperConfig("ddrawWrapper=" + graphics());
 +        // Force the D7VK ddraw.dll to load, and show its overlay so the active renderer is visible.
 +        container.setEnvVars(Container.DEFAULT_ENV_VARS
-+                + (d7vk ? " WINEDLLOVERRIDES=ddraw=n,b DXVK_HUD=api,devinfo,fps" : ""));
++                + (d7vk ? " DXVK_HUD=api,devinfo,fps" : "")
++                + (graphics().equals(DXWrappers.WINED3D) ? "" : " WINEDLLOVERRIDES=ddraw=n,b"));
 +        container.setDrives("D:" + AppUtils.DIRECTORY_DOWNLOADS + "G:" + gameDir().getPath());
 +        container.saveData();
 +
