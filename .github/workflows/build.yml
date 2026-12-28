@@ -1,0 +1,41 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  UPSTREAM: 94a5a4ee02a775705d421fa45f05110baf4bcf0d
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Get Winlator source
+        run: |
+          git init -q upstream
+          git -C upstream fetch -q --depth 1 https://github.com/brunodev85/winlator-app "$UPSTREAM"
+          git -C upstream checkout -q FETCH_HEAD
+          git -C upstream apply ../patches/offroad.patch
+          cp game.keystore upstream/app/
+      - name: Install NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;24.0.8215888" "cmake;3.22.1" "platforms;android-35"
+      - name: Build
+        working-directory: upstream
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../OffroadWrapper.apk
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest OffroadWrapper.apk --target "$GITHUB_SHA" --title "Latest build" --notes "Contains no game files."

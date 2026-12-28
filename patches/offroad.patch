@@ -1,0 +1,347 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index fd28dfe..9d639a5 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -12,6 +12,15 @@ android {
+         versionName "11.3"
+     }
+ 
++    signingConfigs {
++        debug {
++            storeFile file('game.keystore')
++            storePassword 'android'
++            keyAlias 'game'
++            keyPassword 'android'
++        }
++    }
++
+     buildTypes {
+         debug {
+             minifyEnabled true
+diff --git a/app/src/main/assets/inputcontrols/profiles/controls-9.icp b/app/src/main/assets/inputcontrols/profiles/controls-9.icp
+new file mode 100644
+index 0000000..2b7728d
+--- /dev/null
++++ b/app/src/main/assets/inputcontrols/profiles/controls-9.icp
+@@ -0,0 +1 @@
++{"id": 9, "name": "Offroad", "cursorSpeed": 1, "elements": [{"type": "BUTTON", "shape": "SQUARE", "bindings": ["KEY_LEFT", "NONE", "NONE", "NONE"], "scale": 1.5, "x": 0.09, "y": 0.72, "toggleSwitch": false, "text": "", "iconId": 2}, {"type": "BUTTON", "shape": "SQUARE", "bindings": ["KEY_RIGHT", "NONE", "NONE", "NONE"], "scale": 1.5, "x": 0.23, "y": 0.72, "toggleSwitch": false, "text": "", "iconId": 4}, {"type": "BUTTON", "shape": "SQUARE", "bindings": ["KEY_UP", "NONE", "NONE", "NONE"], "scale": 1.5, "x": 0.9, "y": 0.6, "toggleSwitch": false, "text": "", "iconId": 3}, {"type": "BUTTON", "shape": "SQUARE", "bindings": ["KEY_DOWN", "NONE", "NONE", "NONE"], "scale": 1.5, "x": 0.9, "y": 0.84, "toggleSwitch": false, "text": "", "iconId": 5}, {"type": "BUTTON", "shape": "CIRCLE", "bindings": ["KEY_SPACE", "NONE", "NONE", "NONE"], "scale": 1.2, "x": 0.78, "y": 0.78, "toggleSwitch": false, "text": "SPACE", "iconId": 0}, {"type": "BUTTON", "shape": "CIRCLE", "bindings": ["KEY_ENTER", "NONE", "NONE", "NONE"], "scale": 1, "x": 0.6, "y": 0.9, "toggleSwitch": false, "text": "ENTER", "iconId": 0}, {"type": "BUTTON", "shape": "CIRCLE", "bindings": ["KEY_ESC", "NONE", "NONE", "NONE"], "scale": 1, "x": 0.4, "y": 0.9, "toggleSwitch": false, "text": "ESC", "iconId": 0}]}
+\ No newline at end of file
+diff --git a/app/src/main/java/com/winlator/GameFragment.java b/app/src/main/java/com/winlator/GameFragment.java
+new file mode 100644
+index 0000000..f309ec9
+--- /dev/null
++++ b/app/src/main/java/com/winlator/GameFragment.java
+@@ -0,0 +1,267 @@
++package com.winlator;
++
++import android.app.Activity;
++import android.app.AlertDialog;
++import android.content.Context;
++import android.content.Intent;
++import android.content.SharedPreferences;
++import android.database.Cursor;
++import android.net.Uri;
++import android.os.Bundle;
++import android.provider.DocumentsContract;
++import android.provider.DocumentsContract.Document;
++import android.view.LayoutInflater;
++import android.view.View;
++import android.view.ViewGroup;
++import android.widget.Button;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++import android.widget.TextView;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.fragment.app.Fragment;
++import androidx.preference.PreferenceManager;
++
++import com.winlator.container.Container;
++import com.winlator.container.ContainerManager;
++import com.winlator.container.DXWrappers;
++import com.winlator.core.AppUtils;
++import com.winlator.core.FileUtils;
++import com.winlator.xenvironment.RootFS;
++import com.winlator.xenvironment.RootFSInstaller;
++
++import org.json.JSONException;
++import org.json.JSONObject;
++
++import java.io.File;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.InputStream;
++import java.io.OutputStream;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Locale;
++
++/** Start screen: import the user's own game files, then run them. No game files are bundled. */
++public class GameFragment extends Fragment {
++    private static final int PICK_FOLDER = 100;
++    private static final String CONTAINER_NAME = "Game";
++    private static final String CONTROLS_PROFILE_ID = "9";
++    private static volatile boolean importing;
++    private TextView status;
++    private Button graphicsButton;
++
++    @Override
++    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup parent, @Nullable Bundle state) {
++        Context context = inflater.getContext();
++        LinearLayout root = new LinearLayout(context);
++        root.setOrientation(LinearLayout.VERTICAL);
++        int pad = (int)(16 * getResources().getDisplayMetrics().density);
++        root.setPadding(pad, pad, pad, pad);
++
++        addButton(root, "Import game folder", v -> {
++            if (!importing) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER);
++        });
++        addButton(root, "Play", v -> chooseProgram());
++        graphicsButton = addButton(root, "", v -> {
++            SharedPreferences preferences = preferences();
++            preferences.edit().putBoolean("game_d7vk", !preferences.getBoolean("game_d7vk", false)).apply();
++            showGraphics();
++        });
++        showGraphics();
++
++        status = new TextView(context);
++        status.setTextIsSelectable(true);
++        status.setPadding(0, pad, 0, 0);
++        status.setText(gameDir().isDirectory() ? "Game files imported. Tap Play."
++                : "Import your installed game folder. The first start also unpacks the system files.");
++        root.addView(status);
++
++        ScrollView scroll = new ScrollView(context);
++        scroll.addView(root);
++        return scroll;
++    }
++
++    private Button addButton(LinearLayout root, String label, View.OnClickListener listener) {
++        Button button = new Button(root.getContext());
++        button.setText(label);
++        button.setOnClickListener(listener);
++        root.addView(button);
++        return button;
++    }
++
++    private SharedPreferences preferences() {
++        return PreferenceManager.getDefaultSharedPreferences(requireContext());
++    }
++
++    private void showGraphics() {
++        graphicsButton.setText("Graphics: " + (preferences().getBoolean("game_d7vk", false) ? "D7VK (Vulkan)" : "WineD3D"));
++    }
++
++    private File gameDir() {
++        return new File(requireContext().getFilesDir(), "game");
++    }
++
++    @Override
++    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
++        if (requestCode != PICK_FOLDER || resultCode != Activity.RESULT_OK || data == null || importing) return;
++        final Uri tree = data.getData();
++        final Context context = requireContext().getApplicationContext();
++        final File game = gameDir();
++        importing = true;
++        status.setText("Copying files...");
++        new Thread(() -> {
++            String message;
++            try {
++                File staging = new File(context.getFilesDir(), "game.new");
++                FileUtils.delete(staging);
++                if (!staging.mkdirs()) throw new IOException("cannot create folder");
++                int count = copyTree(context, tree, DocumentsContract.getTreeDocumentId(tree), staging, 0);
++                if (count == 0) throw new IOException("no files found");
++                FileUtils.delete(game);
++                if (!staging.renameTo(game)) throw new IOException("cannot save the files");
++                message = "Imported " + count + " files. Tap Play.";
++            }
++            catch (Exception e) {
++                message = "Import failed: " + e.getMessage();
++            }
++            importing = false;
++            final String text = message;
++            status.post(() -> status.setText(text));
++        }).start();
++    }
++
++    private static int copyTree(Context context, Uri tree, String id, File out, int depth) throws IOException {
++        if (depth > 16) throw new IOException("folders nested too deeply");
++        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id);
++        String[] columns = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE};
++        int count = 0;
++        try (Cursor cursor = context.getContentResolver().query(children, columns, null, null, null)) {
++            if (cursor == null) throw new IOException("cannot read folder");
++            while (cursor.moveToNext()) {
++                String name = cursor.getString(1);
++                if (name == null || name.equals(".") || name.equals("..") || name.contains("/")) throw new IOException("unsafe file name");
++                File target = new File(out, name);
++                if (Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
++                    if (!target.isDirectory() && !target.mkdirs()) throw new IOException("cannot create " + name);
++                    count += copyTree(context, tree, cursor.getString(0), target, depth + 1);
++                }
++                else {
++                    Uri source = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
++                    try (InputStream in = context.getContentResolver().openInputStream(source);
++                         OutputStream output = new FileOutputStream(target)) {
++                        if (in == null) throw new IOException("cannot open " + name);
++                        byte[] buffer = new byte[1 << 16];
++                        for (int n; (n = in.read(buffer)) > 0;) output.write(buffer, 0, n);
++                    }
++                    count++;
++                }
++            }
++        }
++        return count;
++    }
++
++    private Container findContainer(ContainerManager manager) {
++        for (Container container : manager.getContainers()) if (CONTAINER_NAME.equals(container.getName())) return container;
++        return null;
++    }
++
++    /** Lists programs in the imported folder and any that an installer put on drive C. */
++    private void chooseProgram() {
++        if (importing) return;
++        if (!gameDir().isDirectory()) {
++            status.setText("Import your game folder first.");
++            return;
++        }
++        RootFS rootFS = RootFS.find(requireContext());
++        if (!rootFS.isValid() || rootFS.getVersion() < RootFSInstaller.LATEST_VERSION) {
++            status.setText("System files are not ready yet. Wait for the installation to finish, or restart the app.");
++            return;
++        }
++
++        List<File> programs = new ArrayList<>();
++        final List<String> labels = new ArrayList<>();
++        final List<String> dosPaths = new ArrayList<>();
++        addPrograms(gameDir(), gameDir(), "G:", programs, labels, dosPaths);
++        Container container = findContainer(new ContainerManager(requireContext()));
++        if (container != null) {
++            for (String name : new String[]{"Program Files", "Program Files (x86)"}) {
++                File dir = new File(container.getRootDir(), ".wine/drive_c/" + name);
++                addPrograms(dir, dir, "C:\\" + name, programs, labels, dosPaths);
++            }
++        }
++        if (labels.isEmpty()) {
++            status.setText("No .exe file found in the imported folder.");
++            return;
++        }
++        new AlertDialog.Builder(requireContext())
++            .setTitle("Start which program?")
++            .setItems(labels.toArray(new String[0]), (dialog, which) -> start(dosPaths.get(which)))
++            .show();
++    }
++
++    private static void addPrograms(File base, File dir, String drive, List<File> programs, List<String> labels, List<String> dosPaths) {
++        File[] files = dir.listFiles();
++        if (files == null) return;
++        for (File file : files) {
++            String name = file.getName();
++            if (file.isDirectory()) {
++                if (name.equals("Common Files") || name.equals("Internet Explorer") || name.startsWith("Windows")) continue;
++                addPrograms(base, file, drive, programs, labels, dosPaths);
++            }
++            else if (name.toLowerCase(Locale.ROOT).endsWith(".exe")) {
++                String relative = file.getPath().substring(base.getPath().length());
++                // The plain renderer of Offroad goes to the top of the list.
++                int at = name.equalsIgnoreCase("OffroadNormal.exe") ? 0 : labels.size();
++                programs.add(at, file);
++                labels.add(at, drive.substring(0, 2) + relative.replace('/', '\\'));
++                dosPaths.add(at, drive + relative.replace('/', '\\'));
++            }
++        }
++    }
++
++    private void start(final String dosPath) {
++        ContainerManager manager = new ContainerManager(requireContext());
++        Container container = findContainer(manager);
++        if (container != null) {
++            launch(container, dosPath);
++            return;
++        }
++        status.setText("Preparing Windows for the first start...");
++        try {
++            JSONObject data = new JSONObject();
++            data.put("name", CONTAINER_NAME);
++            manager.createContainerAsync(data, created -> {
++                if (!isAdded()) return;
++                if (created == null) status.setText("Could not create the Windows environment.");
++                else launch(created, dosPath);
++            });
++        }
++        catch (JSONException e) {
++            status.setText(e.getMessage());
++        }
++    }
++
++    private void launch(Container container, String dosPath) {
++        boolean d7vk = preferences().getBoolean("game_d7vk", false);
++        container.setName(CONTAINER_NAME);
++        container.setScreenSize("800x600");
++        container.setDXWrapper(DXWrappers.WINED3D);
++        container.setDXWrapperConfig("ddrawWrapper=" + (d7vk ? DXWrappers.D7VK : DXWrappers.WINED3D));
++        container.setDrives("D:" + AppUtils.DIRECTORY_DOWNLOADS + "G:" + gameDir().getPath());
++        container.saveData();
++
++        // A Winlator shortcut carries both the program and the touch layout.
++        File desktop = new File(container.getUserDir(), "Desktop");
++        desktop.mkdirs();
++        File shortcut = new File(desktop, "Game.desktop");
++        FileUtils.writeString(shortcut, "[Desktop Entry]\nName=Game\nExec=wine " + dosPath.replace("\\", "\\\\\\\\")
++                + "\n\n[Extra Data]\ncontrolsProfile=" + CONTROLS_PROFILE_ID + "\n");
++
++        Intent intent = new Intent(requireContext(), XServerDisplayActivity.class);
++        intent.putExtra("container_id", container.id);
++        intent.putExtra("shortcut_path", shortcut.getPath());
++        startActivity(intent);
++    }
++}
+diff --git a/app/src/main/java/com/winlator/MainActivity.java b/app/src/main/java/com/winlator/MainActivity.java
+index dd126b1..e099b98 100644
+--- a/app/src/main/java/com/winlator/MainActivity.java
++++ b/app/src/main/java/com/winlator/MainActivity.java
+@@ -77,8 +77,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
+             int menuItemId = selectedMenuItemId > 0 ? selectedMenuItemId : (showShortcutsFirst ? R.id.menu_item_shortcuts : R.id.menu_item_containers);
+ 
+             actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu);
+-            onNavigationItemSelected(navigationView.getMenu().findItem(menuItemId));
+-            navigationView.setCheckedItem(menuItemId);
++            if (selectedMenuItemId > 0) {
++                onNavigationItemSelected(navigationView.getMenu().findItem(menuItemId));
++                navigationView.setCheckedItem(menuItemId);
++            }
++            else showFragment(new GameFragment());
+             if (!requestAppPermissions()) RootFSInstaller.installIfNeeded(this);
+ 
+             int containerId = intent.getIntExtra("container_id", 0);
+@@ -132,12 +135,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
+                 BaseFileManagerFragment fileManagerFragment = (BaseFileManagerFragment)currentFragment;
+                 if (fileManagerFragment.onBackPressed()) return;
+             }
+-            else if (currentFragment instanceof ContainersFragment) {
++            else if (currentFragment instanceof GameFragment) {
+                 finish();
++                return;
+             }
+         }
+ 
+-        showFragment(new ContainersFragment());
++        showFragment(new GameFragment());
+     }
+ 
+     public void setOpenFileCallback(Callback<Uri> openFileCallback) {
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 2c56fe5..5e76903 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">Winlator</string>
++    <string name="app_name">Offroad Wrapper</string>
+     <string name="run">Run</string>
+     <string name="edit">Edit</string>
+     <string name="remove">Remove</string>
