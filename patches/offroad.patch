@@ -28,10 +28,10 @@ index 0000000..2b7728d
 \ No newline at end of file
 diff --git a/app/src/main/java/com/winlator/GameFragment.java b/app/src/main/java/com/winlator/GameFragment.java
 new file mode 100644
-index 0000000..2229dba
+index 0000000..084bbe5
 --- /dev/null
 +++ b/app/src/main/java/com/winlator/GameFragment.java
-@@ -0,0 +1,332 @@
+@@ -0,0 +1,330 @@
 +package com.winlator;
 +
 +import android.app.Activity;
@@ -110,8 +110,6 @@ index 0000000..2229dba
 +                    : mode.equals(DXWrappers.WINED3D) ? DXWrappers.CNC_DDRAW : DXWrappers.D7VK;
 +            preferences().edit().putString("game_graphics", next).apply();
 +            showGraphics();
-+        });
-+        showGraphics();
 +        });
 +        showGraphics();
 +        resolutionButton = addButton(root, "", v -> {
