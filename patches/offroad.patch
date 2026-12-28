@@ -28,10 +28,10 @@ index 0000000..2b7728d
 \ No newline at end of file
 diff --git a/app/src/main/java/com/winlator/GameFragment.java b/app/src/main/java/com/winlator/GameFragment.java
 new file mode 100644
-index 0000000..9d49d11
+index 0000000..770ccea
 --- /dev/null
 +++ b/app/src/main/java/com/winlator/GameFragment.java
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,318 @@
 +package com.winlator;
 +
 +import android.app.Activity;
@@ -63,6 +63,7 @@ index 0000000..9d49d11
 +import com.winlator.container.DXWrappers;
 +import com.winlator.core.AppUtils;
 +import com.winlator.core.FileUtils;
++import com.winlator.widget.FrameRating;
 +import com.winlator.xenvironment.RootFS;
 +import com.winlator.xenvironment.RootFSInstaller;
 +
@@ -85,7 +86,7 @@ index 0000000..9d49d11
 +    private static final String CONTROLS_PROFILE_ID = "9";
 +    private static volatile boolean importing;
 +    private TextView status;
-+    private Button graphicsButton;
++    private Button graphicsButton, resolutionButton;
 +
 +    @Override
 +    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup parent, @Nullable Bundle state) {
@@ -105,10 +106,15 @@ index 0000000..9d49d11
 +        addButton(root, "Play", v -> chooseProgram());
 +        graphicsButton = addButton(root, "", v -> {
 +            SharedPreferences preferences = preferences();
-+            preferences.edit().putBoolean("game_d7vk", !preferences.getBoolean("game_d7vk", false)).apply();
++            preferences.edit().putBoolean("game_d7vk", !preferences.getBoolean("game_d7vk", true)).apply();
 +            showGraphics();
 +        });
 +        showGraphics();
++        resolutionButton = addButton(root, "", v -> {
++            preferences().edit().putString("game_resolution", resolution().equals("640x480") ? "800x600" : "640x480").apply();
++            resolutionButton.setText("Resolution: " + resolution());
++        });
++        resolutionButton.setText("Resolution: " + resolution());
 +
 +        status = new TextView(context);
 +        status.setTextIsSelectable(true);
@@ -135,7 +141,11 @@ index 0000000..9d49d11
 +    }
 +
 +    private void showGraphics() {
-+        graphicsButton.setText("Graphics: " + (preferences().getBoolean("game_d7vk", false) ? "D7VK (Vulkan)" : "WineD3D"));
++        graphicsButton.setText("Graphics: " + (preferences().getBoolean("game_d7vk", true) ? "D7VK (Vulkan)" : "WineD3D"));
++    }
++
++    private String resolution() {
++        return preferences().getString("game_resolution", "640x480");
 +    }
 +
 +    private File gameDir() {
@@ -316,9 +326,10 @@ index 0000000..9d49d11
 +    }
 +
 +    private void launch(Container container, String dosPath) {
-+        boolean d7vk = preferences().getBoolean("game_d7vk", false);
++        boolean d7vk = preferences().getBoolean("game_d7vk", true);
 +        container.setName(CONTAINER_NAME);
-+        container.setScreenSize("800x600");
++        container.setScreenSize(resolution());
++        container.setHUDMode((byte)FrameRating.Mode.FULL.ordinal());
 +        container.setDXWrapper(DXWrappers.WINED3D);
 +        container.setDXWrapperConfig("ddrawWrapper=" + (d7vk ? DXWrappers.D7VK : DXWrappers.WINED3D));
 +        container.setDrives("D:" + AppUtils.DIRECTORY_DOWNLOADS + "G:" + gameDir().getPath());
